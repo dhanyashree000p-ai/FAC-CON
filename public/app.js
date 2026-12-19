@@ -1286,13 +1286,38 @@ const fail = m => {
 };
 
 const act = {
-  // Direct role entry (no email / password)
+  // Role entry with a list of names to pick from
   enter: async role => {
-    let uid = 'ADM0001';
-    if (role !== 'admin') {
-      uid = (prompt(role === 'student' ? 'Enter your Student ID' : 'Enter your Faculty ID') || '').trim();
-      if (!uid) return;
+    if (role === 'admin') return act.start('admin', 'ADM0001');
+    try {
+      const data = await api('/api/bootstrap?role=admin&uid=ADM0001', {
+        headers: { 'x-user-role': 'admin', 'x-user-id': 'ADM0001' }
+      });
+      const list = role === 'student'
+        ? (data.students || []).map(s => ({ id: s.student_id, name: s.student_name, sub: s.usn }))
+        : (data.faculty || []).map(f => ({ id: f.faculty_id, name: f.faculty_name, sub: f.designation }));
+
+      showModal(role === 'student' ? 'Select Student' : 'Select Faculty', `
+        <input id="pk_search" placeholder="Type a name to search..." style="width:100%;box-sizing:border-box;margin-bottom:10px"
+          oninput="document.querySelectorAll('.pk').forEach(b => b.style.display = b.dataset.n.includes(this.value.toLowerCase()) ? '' : 'none')">
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto">
+          ${list.map(u => `
+            <button class="b2 pk" data-n="${E((u.name + ' ' + (u.sub || '')).toLowerCase())}" data-a="pick" data-i="${role}" data-j="${E(u.id)}" style="text-align:left;padding:10px 12px">
+              <b>${E(u.name)}</b><br><span class="mu">${E(u.sub || '')}</span>
+            </button>
+          `).join('') || '<p class="mu">No records found.</p>'}
+        </div>
+      `);
+    } catch (e) {
+      S.err = 'Could not load list: ' + e.message;
+      render();
     }
+  },
+  pick: async (role, id) => {
+    closeModal();
+    await act.start(role, id);
+  },
+  start: async (role, uid) => {
     S.role = role;
     S.uid = uid;
     S.view = 'home';
@@ -1316,30 +1341,6 @@ const act = {
     S.view = 'home';
     S.err = '';
     S.msg = '';
-    render();
-  },
-  doc: i => { S.view = 'doc'; S.arg = i; render(); },
-  back: () => { S.view = S.role ? 'home' : 'home'; render(); },
-  go: (i, j) => {
-    S.view = i;
-    S.arg = j;
-    S.b = null;
-    S.done = null;
-    S.err = '';
-    S.msg = '';
-    render();
-    window.scrollTo(0, 0);
-  },
-  date: (i, j) => { S.b = { fid: j, date: i }; render(); },
-  slot: (i, j) => { S.b = { ...S.b, s: i, e: j, step: null }; render(); },
-  review: () => {
-    const b = S.b;
-    if (!b.reason) return fail('Please select a consultation reason.');
-    if (RS()[b.reason]?.requires_additional_details && !(b.msg || '').trim()) {
-      return fail('Please provide a short explanation message for this reason.');
-    }
-    S.err = '';
-    b.step = 'review';
     render();
   },
   unreview: () => { S.b.step = null; render(); },
