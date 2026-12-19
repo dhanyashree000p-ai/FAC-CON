@@ -1341,7 +1341,9 @@ const act = {
     S.err = '';
     b.step = 'review';
     render();
-  }
+  },
+  unreview: () => { S.b.step = null; render(); },
+
   // Student booking confirmation
   async confirm() {
     const b = S.b;
