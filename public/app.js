@@ -83,10 +83,7 @@ const S = {
   err: '',
   msg: '',
   connected: false,
-  token: null,
-  showPassword: false,
-  loginEmail: '',
-  loginPassword: ''
+  token: null
 };
 
 // API Helper
@@ -253,52 +250,12 @@ function loginView() {
       ` : ''}
 
       <div class="t" style="padding:24px 22px; border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,0.06);">
-        <form id="login-form" data-a="do_login" onsubmit="return false;" style="display:flex; flex-direction:column; gap:18px;">
-          <div>
-            <label for="login-email" style="display:block; margin:0 0 6px; font-weight:600; font-size:13.5px;">Email ID</label>
-            <input 
-              id="login-email" 
-              type="email" 
-              autocomplete="email"
-              placeholder="Enter registered email" 
-              required 
-              value="${E(S.loginEmail || '')}"
-              style="width:100%; box-sizing:border-box; padding:9px 12px; font-size:14px; border:1px solid var(--bd); border-radius:5px;"
-            />
-          </div>
-
-          <div>
-            <label for="login-password" style="display:block; margin:0 0 6px; font-weight:600; font-size:13.5px;">Password</label>
-            <div style="position:relative; display:flex; align-items:center;">
-              <input 
-                id="login-password" 
-                type="${S.showPassword ? 'text' : 'password'}" 
-                autocomplete="current-password"
-                placeholder="Enter password" 
-                required 
-                value="${E(S.loginPassword || '')}"
-                style="width:100%; box-sizing:border-box; padding:9px 52px 9px 12px; font-size:14px; border:1px solid var(--bd); border-radius:5px;"
-              />
-              <button 
-                type="button" 
-                data-a="toggle_password" 
-                style="position:absolute; right:6px; background:none; border:none; color:var(--ac); font-weight:600; font-size:12.5px; padding:6px 8px; cursor:pointer;"
-                aria-label="${S.showPassword ? 'Hide password' : 'Show password'}"
-              >
-                ${S.showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-          </div>
-
-          <button 
-            type="submit" 
-            class="b1" 
-            data-a="do_login" 
-            style="width:100%; padding:10px 14px; font-size:15px; font-weight:600; justify-content:center; margin-top:6px;"
-          >
-            LOGIN
-          </button>
-        </form>
+        <p style="margin:0 0 14px; font-weight:600;">Continue as:</p>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <button class="b1" data-a="enter" data-i="student" style="width:100%; padding:10px 14px; font-size:15px; font-weight:600; justify-content:center;">Student</button>
+          <button class="b1" data-a="enter" data-i="faculty" style="width:100%; padding:10px 14px; font-size:15px; font-weight:600; justify-content:center;">Faculty</button>
+          <button class="b1" data-a="enter" data-i="admin" style="width:100%; padding:10px 14px; font-size:15px; font-weight:600; justify-content:center;">Administrator</button>
+        </div>
       </div>
     </div>
     ${foot()}
@@ -1329,67 +1286,25 @@ const fail = m => {
 };
 
 const act = {
-  do_login: async () => {
-    const emailEl = $('#login-email');
-    const passEl = $('#login-password');
-    if (!emailEl || !passEl) return;
-    const email = (emailEl.value || '').trim();
-    const password = passEl.value || '';
-    S.loginEmail = email;
-    S.loginPassword = password;
-
-    if (!email || !password) {
-      S.err = 'Invalid email or password.';
-      render();
-      return;
+  // Direct role entry (no email / password)
+  enter: async role => {
+    let uid = 'ADM0001';
+    if (role !== 'admin') {
+      uid = (prompt(role === 'student' ? 'Enter your Student ID' : 'Enter your Faculty ID') || '').trim();
+      if (!uid) return;
     }
-
-    try {
-      S.err = '';
-      const data = await api('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password })
-      });
-
-      S.token = data.token;
-      S.role = data.role;
-      S.uid = data.uid;
-      S.user = data.user;
-      S.loginEmail = '';
-      S.loginPassword = '';
-      S.view = 'home';
-      S.err = '';
-      S.msg = '';
-
-      sessionStorage.setItem('faccon_token', data.token);
-      sessionStorage.setItem('faccon_role', data.role);
-      sessionStorage.setItem('faccon_uid', data.uid);
-
-      await fetchBootstrap();
-    } catch (err) {
-      S.err = err.message || 'Invalid email or password.';
-      render();
-    }
+    S.role = role;
+    S.uid = uid;
+    S.view = 'home';
+    S.err = '';
+    S.msg = '';
+    sessionStorage.setItem('faccon_role', role);
+    sessionStorage.setItem('faccon_uid', uid);
+    await fetchBootstrap();
   },
-  toggle_password: () => {
-    S.showPassword = !S.showPassword;
-    const passEl = $('#login-password');
-    if (passEl) {
-      passEl.type = S.showPassword ? 'text' : 'password';
-    }
-    const btn = $('[data-a="toggle_password"]');
-    if (btn) {
-      btn.textContent = S.showPassword ? 'Hide' : 'Show';
-    }
-  },
-  out: async () => {
-    try {
-      if (S.token) await api('/api/auth/logout', { method: 'POST' });
-    } catch (e) {}
-    sessionStorage.removeItem('faccon_token');
+  out: () => {
     sessionStorage.removeItem('faccon_role');
     sessionStorage.removeItem('faccon_uid');
-    localStorage.removeItem('faccon_token');
     localStorage.removeItem('faccon_role');
     localStorage.removeItem('faccon_uid');
     S.token = null;
@@ -2045,16 +1960,6 @@ document.addEventListener('change', e => {
   }
 });
 
-// Keyboard Enter support for login
-document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !S.role) {
-    if (e.target && (e.target.id === 'login-email' || e.target.id === 'login-password')) {
-      e.preventDefault();
-      act.do_login();
-    }
-  }
-});
-
 function draw() {
   const a = document.activeElement;
   if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest('#app')) return;
@@ -2065,30 +1970,14 @@ function draw() {
 async function init() {
   initRealtime();
 
-  const savedToken = sessionStorage.getItem('faccon_token') || localStorage.getItem('faccon_token');
   const savedRole = sessionStorage.getItem('faccon_role') || localStorage.getItem('faccon_role');
   const savedUid = sessionStorage.getItem('faccon_uid') || localStorage.getItem('faccon_uid');
 
-  if (savedToken && savedRole && savedUid) {
-    S.token = savedToken;
+  if (savedRole && savedUid) {
     S.role = savedRole;
     S.uid = savedUid;
-    try {
-      const me = await api('/api/auth/me');
-      if (me.authenticated) {
-        S.role = me.role;
-        S.uid = me.uid;
-        await fetchBootstrap();
-        return;
-      }
-    } catch (e) {
-      sessionStorage.removeItem('faccon_token');
-      sessionStorage.removeItem('faccon_role');
-      sessionStorage.removeItem('faccon_uid');
-      S.token = null;
-      S.role = null;
-      S.uid = null;
-    }
+    await fetchBootstrap();
+    return;
   }
 
   render();
